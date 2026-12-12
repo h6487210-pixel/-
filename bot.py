@@ -1,7 +1,8 @@
-import asyncio
 import os
+import asyncio
 import random
 import discord
+from discord import app_commands
 from discord.ext import commands
 
 intents = discord.Intents.default()
@@ -9,73 +10,58 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-MAX_REPEAT = 10
-DELAY_BETWEEN_MESSAGES = 0.8  # ثواني بين كل رسالة لتقليل الضغط على واجهة ديسكورد
-
-RANDOM_GIBBERISH = [
-    "بطاطا فضائية تطير فوق جبل من الجبن وتطلب باسورد الواي فاي! 🛸🧀",
-    "تم استدعاء شبح الكيبورد بنجاح... النتيجة: كررررزززز 404 💀⌨️",
-    "لو كانت القطط تفهم لغة البشر لتجاهلتنا أيضاً، بس بنبرة أرقى 🐱✨",
-    "تحذير: مستوى التخريف وصل إلى 98.7% يرجى شرب كوب شاي فوراً ☕🌀",
-]
-
-ROAST_OR_JOKES = [
-    "ليش البوت ما ينام؟ لأن القهوة عنده عبارة عن كهرباء و`async` ⚡🤖",
-    "حظك اليوم: راح تنسى ليش دخلت الغرفة، بس راح تطلع ومعك شي غريب 😅",
-    "أقوى خطة استراتيجية: افتح الملف، شوف الكود، سكر الملف، قول (بكرة أحلها) 📋😌",
-]
-
-
-def sanitize_text(text: str) -> str:
-    """يمنع منشن @everyone و@here داخل النص."""
-    return text.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere")
-
-
 @bot.event
 async def on_ready():
-    print(f"البوت شغال باسم: {bot.user}")
+    try:
+        synced = await bot.tree.sync()
+        print(f"البوت شغال باسم: {bot.user} | تمت مزامنة {len(synced)} أمر سلاش")
+    except Exception as e:
+        print(f"خطأ في المزامنة: {e}")
 
+# أمر سلاش يعمل مع السيرفرات ومع التثبيت على الحساب الشخصي (User Install)
+@bot.tree.command(name="spam", description="يكرر النص الذي تكتبه")
+@app_commands.allowed_installs(guilds=True, users=True)
+@app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
+@app_commands.describe(text="النص الذي تريد تكراره", count="عدد التكرار من 1 إلى 5")
+async def spam_slash(interaction: discord.Interaction, text: str, count: app_commands.Range[int, 1, 5] = 3):
+    clean_text = discord.utils.escape_mentions(text)
+    await interaction.response.send_message(clean_text)
+    for _ in range(count - 1):
+        await asyncio.sleep(0.8)
+        await interaction.followup.send(clean_text)
+
+# أوامر البادئة السابقة (!) للسيرفرات
+@bot.command(name="نكتة", aliases=["نكته", "نكهه"])
+async def joke(ctx):
+    jokes = [
+        "مرة واحد اشترى ساعة، لقاها واقفة جابلها كرسي!",
+        "سألوا محشش: شو عكس تلميذات؟ قال: تلميذ مات!",
+        "واحد فتح ثلاجة لقى الجلي يرجف، قاله: لا تخاف بشرب مي بس!"
+    ]
+    await ctx.send(random.choice(jokes))
 
 @bot.command(name="خرف")
-async def random_gibberish(ctx: commands.Context):
-    """يرسل جملة عشوائية مرحة."""
-    await ctx.send(random.choice(RANDOM_GIBBERISH))
-
-
-@bot.command(name="نكتة")
-async def tell_joke(ctx: commands.Context):
-    """يرسل نكتة أو تعليقاً طريفاً."""
-    await ctx.send(random.choice(ROAST_OR_JOKES))
-
+async def kharaf(ctx):
+    phrases = [
+        "البطريق يطير بس يستحي قدام الكاميرات.",
+        "الواي فاي يفصل باللحظة اللي تقرر فيها تصير جاد.",
+        "نسبة التركيز اليوم تشبه شحن الجوال 1%."
+    ]
+    await ctx.send(random.choice(phrases))
 
 @bot.command(name="نسبة")
-async def chaos_meter(ctx: commands.Context, *, target: str = "السيرفر"):
-    """يحسب نسبة عشوائية مرحة لأي شيء."""
-    percentage = random.randint(0, 100)
-    await ctx.send(f"📊 نسبة العشوائية لـ **{target}** هي: **{percentage}%**")
-
+async def rate(ctx, *, thing: str = "الحظ"):
+    percent = random.randint(0, 100)
+    await ctx.send(f"نسبة **{discord.utils.escape_mentions(thing)}** هي: **{percent}%**")
 
 @bot.command(name="كرر")
-async def repeat_custom(ctx: commands.Context, count: int = 1, *, text: str = ""):
-    """يكرر النص حسب العدد المحدد من 1 إلى 10 مرات."""
-    if not text.strip():
-        await ctx.send(f"⚠️ اكتب العدد ثم النص، مثال: `!كرر 5 مرحباً` (الحد الأقصى {MAX_REPEAT}).")
+async def repeat_cmd(ctx, count: int, *, text: str):
+    if count < 1 or count > 10:
+        await ctx.send("اختر رقماً من 1 إلى 10 فقط.")
         return
-
-    if count < 1 or count > MAX_REPEAT:
-        await ctx.send(f"⚠️ اختر رقماً بين **1** و **{MAX_REPEAT}** فقط.")
-        return
-
-    clean_text = sanitize_text(text.strip())
-
-    for i in range(count):
+    clean_text = discord.utils.escape_mentions(text)
+    for _ in range(count):
         await ctx.send(clean_text)
-        if i < count - 1:
-            await asyncio.sleep(DELAY_BETWEEN_MESSAGES)
+        await asyncio.sleep(0.8)
 
-
-if __name__ == "__main__":
-    token = os.getenv("DISCORD_TOKEN")
-    if not token:
-        raise ValueError("يرجى ضبط متغير البيئة DISCORD_TOKEN قبل تشغيل البوت.")
-    bot.run(token)
+bot.run(os.environ["DISCORD_TOKEN"])
